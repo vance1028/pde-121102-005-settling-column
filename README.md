@@ -1,9 +1,35 @@
 # 净水演示台沉降片的分层回收与复测
 
-用于合成民用台架数据的数值工程。`protocol.md` 记录公开物理模型、参考和实验格式，`samples/scenarios.csv` 提供两套真实可读的合成来件。
+用于合成民用台架数据的数值工程。`protocol.md` 记录公开物理模型、参考和实验格式，
+`samples/scenarios.csv` 提供两套真实可读的合成来件。`docs/MODEL.md` 记录实现细节、
+两层“相容解释集合”的读法和两方案比较。
 
-语言环境为 C++17，编译器 clang++-14 14.0.6 及其 AddressSanitizer，Linux POSIX shell。运行 `sh run.sh reference normal` 和 `sh run.sh reference boundary` 复算独立均匀解析参考数据，输出场的极值和误差。运行 `sh run.sh asan` 对该解析夹具执行地址检查。输入不需要网络。
+语言环境为 C++17，编译器 clang++-14 14.0.6 及其 AddressSanitizer，Linux POSIX shell。
+输入不需要网络，无第三方依赖。
 
-`fixture/calibration.cpp` 只实现已知均匀解析试验的核查，不能求任意几何、分区、边界或业务方案。实际数值求解与现场复核功能需由项目提供；可将其输出与参考 CSV 进行空间节点对照，并独立测量进程 RSS 和端到端时间。
+## 现有夹具
 
-运行 `sh run.sh inputs normal` 或 `sh run.sh inputs boundary` 可查看合成台架的输入区间；该入口不判断参数相容性或业务结果。
+- `sh run.sh reference normal|boundary` 复算独立均匀解析参考数据，输出场的极值和误差。
+- `sh run.sh inputs normal|boundary` 查看合成台架的输入区间（不做参数相容性判断）。
+- `sh run.sh asan` 对解析夹具与完整求解程序执行地址检查（含 solve 与 selftest）。
+
+## 求解与复核程序
+
+`src/` 实现 224×128 网格、两类颗粒、四个有限参数候选的二维沉降-扩散求解，
+以及余留判断与两方案（A 提前收盒 / B 延迟轻搅）比较：
+
+- `sh run.sh solve [normal|boundary]` — 两方案 × 四候选的
+  旧盒可用性、下盒两类颗粒量、剩余可操作时段，以及光学相容候选集合。
+- `sh run.sh verify` — 与两个参考 CSV 的末时最大误差、底/中/顶三带误差、
+  112×64 / 224×128 / 448×256 三档空间误差。
+- `sh run.sh selftest` — 质量闭合（≤0.3%）、长时守恒与 RSS 自检。
+- `sh run.sh unit` — 扩散/沉降/取样/重悬的守恒单测与解析参考抽查。
+- `sh run.sh check` — 验收回归：参考误差、三档收敛、闭合、结论集合与资源预算。
+- `sh run.sh all` — 以上全部。
+
+数值要点：二阶 MUSCL 上游对流 + 隐式方向分裂扩散，通量形式使
+`水中 + 捕获 + 取样 = 投加` 闭合到 ~1e-13；参考最大误差约 4e-5–6e-5（要求 ≤0.005）。
+全部场景约 5 s、RSS < 5 MiB（2 核），ASan 下 < 35 MiB，满足 50 s / 256 MiB。
+
+结论按集合保留：饱和光学读数只给可行区间，按 0.6/0.9 灵敏度反推每粒级区间并保留
+仍相容的候选；下盒“量”的阈值同时按浓度与分数两种读法报告，不压成单一“已复位”。
